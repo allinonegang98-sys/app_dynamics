@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Metropolis Ultimate - High Fidelity</title>
+    <style>
+        :root { 
+            --bg-color: #121212; 
+            --panel-bg: rgba(20, 20, 25, 0.85); 
+            --accent: #00d2d3; 
+            --text: #ecf0f1; 
+            --danger: #ff6b6b;
+            --success: #1dd1a1;
+        }
+        body { margin: 0; overflow: hidden; background: var(--bg-color); font-family: 'Segoe UI', sans-serif; color: var(--text); user-select: none; }
+        
+        /* UI Overlay */
+        #ui-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
+        
+        /* Glass HUD */
+        .hud-panel { 
+            pointer-events: auto; 
+            background: var(--panel-bg); 
+            padding: 10px 25px; 
+            border-radius: 16px; 
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
+            backdrop-filter: blur(8px); 
+            -webkit-backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            display: flex; gap: 25px; align-items: center; 
+        }
+        #top-bar { position: absolute; top: 20px; left: 50%; transform: translateX(-50%); }
+        
+        .stat { display: flex; flex-direction: column; align-items: center; }
+        .stat span { font-size: 10px; color: #888; text-transform: uppercase; letter-spacing: 1px; font-weight: 600; }
+        .stat strong { font-size: 18px; color: #fff; text-shadow: 0 0 10px rgba(255,255,255,0.1); }
+        .positive { color: var(--success); } .negative { color: var(--danger); }
+
+        /* Toolbar Bottom */
+        #toolbar { 
+            position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%); 
+            display: flex; gap: 12px; 
+            background: rgba(15, 15, 20, 0.8); 
+            padding: 12px; border-radius: 20px; 
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255,255,255,0.05);
+            box-shadow: 0 10px 40px rgba(0,0,0,0.4);
+        }
+        .tool-btn { 
+            pointer-events: auto; width: 65px; height: 70px; 
+            background: linear-gradient(145deg, #2a2a30, #202025);
+            border: 1px solid #333; border-radius: 12px; 
+            cursor: pointer; display: flex; flex-direction: column; justify-content: center; align-items: center; 
+            transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            font-size: 11px; color: #aaa; position: relative;
+        }
+        .tool-btn:hover { transform: translateY(-5px); background: #333; border-color: #555; color: white; }
+        .tool-btn.active { 
+            border-color: var(--accent); 
+            background: linear-gradient(145deg, #2c3e50, #1a2530);
+            box-shadow: 0 0 15px rgba(0, 210, 211, 0.3); 
+            color: var(--accent); 
+        }
+        .tool-icon { font-size: 24px; margin-bottom: 4px; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3)); }
+        .cost-badge { 
+            position: absolute; top: -8px; right: -8px; 
+            background: var(--success); color: #000; 
+            font-size: 10px; padding: 2px 6px; border-radius: 10px; 
+            font-weight: 800; box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+        }
+
+        /* Demand Panel (RCI) */
+        #demand-panel { 
+            pointer-events: auto; position: absolute; bottom: 140px; right: 30px; 
+            width: 50px; background: var(--panel-bg); 
+            padding: 15px 8px; border-radius: 12px; 
+            border: 1px solid rgba(255,255,255,0.1); 
+            backdrop-filter: blur(5px);
+            display: flex; flex-direction: column; gap: 6px; align-items: center; 
+            box-shadow: 0 5px 20px rgba(0,0,0,0.3);
+        }
+        .demand-label { font-size: 10px; font-weight: 800; color: #888; margin-bottom: 5px; letter-spacing: 1px; }
+        .bar-container { width: 12px; height: 70px; background: rgba(0,0,0,0.3); position: relative; border-radius: 4px; overflow: hidden; }
+        .bar-fill { position: absolute; bottom: 0; left: 0; width: 100%; transition: height 0.5s ease-out; }
+        #bar-res .bar-fill { background: linear-gradient(to top, #1dd1a1, #55efc4); }
+        #bar-com .bar-fill { background: linear-gradient(to top, #2e86de, #54a0ff); }
+        #bar-ind .bar-fill { background: linear-gradient(to top, #ff9f43, #feca57); }
+
+        canvas { display: block; cursor: crosshair; }
+        
+        #tooltip { 
+            position: absolute; background: rgba(0, 0, 0, 0.85); color: white; 
+            padding: 8px 12px; border-radius: 6px; pointer-events: none; 
+            font-size: 12px; display: none; z-index: 100; 
+            border: 1px solid rgba(255,255,255,0.2); 
+            backdrop-filter: blur(4px); box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="ui-layer">
+        <div id="top-bar" class="hud-panel">
+            <div class="stat"><span>FUNDS</span><strong id="ui-money">$2000</strong></div>
+            <div class="stat"><span>POPULATION</span><strong id="ui-pop">0</strong></div>
+            <div class="stat"><span>JOBS</span><strong id="ui-jobs">0</strong></div>
+            <div class="stat"><span>INCOME</span><strong id="ui-income" class="positive">+$0</strong></div>
+            <div class="stat"><span>WEATHER</span><strong id="ui-weather">Sunny</strong></div>
+        </div>
+
+        <div id="demand-panel">
+            <div class="demand-label">RCI</div>
+            <div class="bar-container" id="bar-res" title="Residential"><div class="bar-fill" style="height: 50%"></div></div>
+            <div class="bar-container" id="bar-com" title="Commercial"><div class="bar-fill" style="height: 10%"></div></div>
+            <div class="bar-container" id="bar-ind" title="Industrial"><div class="bar-fill" style="height: 10%"></div></div>
+        </div>
+
+        <div id="toolbar">
+            <div class="tool-btn active" onclick="setTool('pointer')"><div class="tool-icon">👆</div>Select</div>
+            <div class="tool-btn" onclick="setTool('road')"><div class="tool-icon">🛣️</div>Road<div class="cost-badge">$10</div></div>
+            <div class="tool-btn" onclick="setTool('residential')"><div class="tool-icon">🏠</div>Res<div class="cost-badge">$50</div></div>
+            <div class="tool-btn" onclick="setTool('commercial')"><div class="tool-icon">🏢</div>Com<div class="cost-badge">$100</div></div>
+            <div class="tool-btn" onclick="setTool('industrial')"><div class="tool-icon">🏭</div>Ind<div class="cost-badge">$150</div></div>
+            <div class="tool-btn" onclick="setTool('firestation')"><div class="tool-icon">🚒</div>Fire<div class="cost-badge">$500</div></div>
+            <div class="tool-btn" onclick="setTool('park')"><div class="tool-icon">🌳</div>Park<div class="cost-badge">$30</div></div>
+            <div class="tool-btn" onclick="setTool('bulldoze')"><div class="tool-icon">🚧</div>Clear<div class="cost-badge">$5</div></div>
+        </div>
+        
+        <div id="tooltip"></div>
+    </div>
+
+<script>
+/** METROPOLIS ULTIMATE: VISUAL OVERHAUL **/
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d', { alpha: false });
+
+// --- CONFIG ---
+const GRID_SIZE = 60; 
+const TILE_SIZE = 50; // Bigger tiles for detail
+let money = 2000;
+let population = 0;
+let totalJobs = 0;
+let gameTick = 0;
+let dayTime = 0;
+let weather = 'sunny'; 
+let demand = { res: 50, com: 0, ind: 0 };
+
+const camera = { x: 0, y: 0, zoom: 1 };
+let isDragging = false;
+let lastMouse = { x: 0, y: 0 };
+let currentTool = 'pointer';
+
+// --- BUILDING TYPES ---
+const BUILDINGS = {
+    'pointer': { id: -1 },
+    'road': { id: 1, cost: 10 },
+    'residential': { id: 2, cost: 50, cap: 4 },
+    'commercial': { id: 3, cost: 100, jobs: 5 },
+    'industrial': { id: 4, cost: 150, jobs: 8 },
+    'park': { id: 5, cost: 30 },
+    'firestation': { id: 6, cost: 500, range: 12 },
+    'bulldoze': { id: 0, cost: 5 }
+};
+
+let mapData = [];
+let particles = [];
+let cars = [];
+
+// --- AUDIO ---
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+function playSound(type) {
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    const now = audioCtx.currentTime;
+    
+    if (type === 'build') {
+        osc.frequency.setValueAtTime(300, now);
+        osc.frequency.exponentialRampToValueAtTime(100, now + 0.1);
+        gain.gain.setValueAtTime(0.1, now);
+        gain.gain.linearRampToValueAtTime(0, now + 0.1);
+        osc.start(now); osc.stop(now + 0.1);
+    } else if (type === 'bulldoze') {
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(100, now);
+        osc.frequency.linearRampToValueAtTime(10, now + 0.2);
+        gain.gain.setValueAtTime(0.1, now);
+        gain.gain.linearRampToValueAtTime(0, now + 0.2);
+        osc.start(now); osc.stop(now + 0.2);
+    } else if (type === 'cash') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1000, now);
+        osc.frequency.setValueAtTime(1500, now + 0.1);
+        gain.gain.setValueAtTime(0.05, now);
+        gain.gain.linearRampToValueAtTime(0, now + 0.2);
+        osc.start(now); osc.stop(now + 0.2);
+    }
+}
+
+// --- INIT ---
+function init() {
+    resize();
+    window.addEventListener('resize', resize);
+    
+    if(localStorage.getItem('metropolisSaveHighFidelity')) {
+        try {
+            const data = JSON.parse(localStorage.getItem('metropolisSaveHighFidelity'));
+            mapData = data.map;
+            money = data.money;
+            population = data.population || 0;
+        } catch(e) { createMap(); }
+    } else {
+        createMap();
+    }
+    
+    camera.x = (GRID_SIZE * TILE_SIZE)/2 - window.innerWidth/2;
+    camera.y = (GRID_SIZE * TILE_SIZE)/2 - window.innerHeight/2;
+
+    loop();
+    setInterval(simulationStep, 1000);
+}
+
+function createMap() {
+    mapData = [];
+    for(let y=0; y<GRID_SIZE; y++) {
+        let row = [];
+        for(let x=0; x<GRID_SIZE; x++) {
+            row.push({ type: 0, pop: 0, fire: 0, variant: Math.random() });
+        }
+        mapData.push(row);
+    }
+}
+
+function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+}
+
+// --- INPUT ---
+canvas.addEventListener('mousedown', e => {
+    if(audioCtx.state === 'suspended') audioCtx.resume();
+    if(e.button === 1 || currentTool === 'pointer') {
+        isDragging = true;
+        lastMouse = { x: e.clientX, y: e.clientY };
+    } else if(e.button === 0) handleToolClick(e.clientX, e.clientY);
+});
+window.addEventListener('mouseup', () => isDragging = false);
+window.addEventListener('mousemove', e => {
+    if(isDragging) {
+        camera.x -= (e.clientX - lastMouse.x) / camera.zoom;
+        camera.y -= (e.clientY - lastMouse.y) / camera.zoom;
+        lastMouse = { x: e.clientX, y: e.clientY };
+    }
+    updateTooltip(e.clientX, e.clientY);
+});
+canvas.addEventListener('wheel', e => {
+    const zoomSpeed = 0.1;
+    if(e.deltaY < 0) camera.zoom = Math.min(camera.zoom + zoomSpeed, 3);
+    else camera.zoom = Math.max(camera.zoom - zoomSpeed, 0.5);
+});
+
+function screenToWorld(sx, sy) {
+    return { x: (sx / camera.zoom) + camera.x, y: (sy / camera.zoom) + camera.y };
+}
+
+function handleToolClick(cx, cy) {
+    const pos = screenToWorld(cx, cy);
+    const gx = Math.floor(pos.x / TILE_SIZE);
+    const gy = Math.floor(pos.y / TILE_SIZE);
+
+    if(gx < 0 || gx >= GRID_SIZE || gy < 0 || gy >= GRID_SIZE) return;
+
+    const cell = mapData[gy][gx];
+    const tool = BUILDINGS[currentTool];
+    
+    if(currentTool === 'bulldoze') {
+        if(cell.type !== 0) {
+            money -= tool.cost;
+            cell.type = 0; cell.pop = 0; cell.fire = 0;
+            playSound('bulldoze');
+            addParticle(pos.x, pos.y, 'dust');
+        }
+    } else if (tool.id > 0) {
+        if(cell.type === 0 && money >= tool.cost) {
+            money -= tool.cost;
+            cell.type = tool.id; cell.pop = 0; cell.fire = 0;
+            playSound('build');
+            addParticle(pos.x, pos.y, 'build');
+            if(tool.id === 1 && Math.random() > 0.5) spawnCar(gx, gy);
+        }
+    }
+    updateUI();
+}
+
+// --- LOGIC ---
+function simulationStep() {
+    gameTick++;
+    dayTime = (Math.sin(gameTick * 0.05) + 1) / 2;
+    if(Math.random() < 0.01) weather = (weather === 'sunny') ? 'rain' : 'sunny';
+    document.getElementById('ui-weather').innerText = weather === 'rain' ? "Rainy" : "Sunny";
+
+    let income = 0, tPop = 0, tJobs = 0;
+    let jobsAvailable = 0;
+    
+    for(let y=0; y<GRID_SIZE; y++) {
+        for(let x=0; x<GRID_SIZE; x++) {
+            if(mapData[y][x].type === 3) jobsAvailable += 5;
+            if(mapData[y][x].type === 4) jobsAvailable += 8;
+        }
+    }
+    
+    demand.res = Math.min(100, Math.max(0, (jobsAvailable - population) * 2 + 20));
+    demand.com = Math.min(100, Math.max(0, (population - jobsAvailable) * 1.5));
+    demand.ind = Math.min(100, Math.max(0, (population - jobsAvailable) * 2));
+
+    document.querySelector('#bar-res .bar-fill').style.height = demand.res + '%';
+    document.querySelector('#bar-com .bar-fill').style.height = demand.com + '%';
+    document.querySelector('#bar-ind .bar-fill').style.height = demand.ind + '%';
+
+    for(let y=0; y<GRID_SIZE; y++) {
+        for(let x=0; x<GRID_SIZE; x++) {
+            let cell = mapData[y][x];
+            
+            // Fire
+            if(cell.fire > 0) {
+                cell.fire += 5;
+                if(weather === 'rain') cell.fire -= 10;
+                if(isCoveredByFireStation(x, y)) cell.fire -= 20;
+                if(cell.fire <= 0) cell.fire = 0;
+                else if(cell.fire > 100) { cell.type = 0; cell.fire = 0; cell.pop = 0; addParticle(x*TILE_SIZE, y*TILE_SIZE, 'dust'); }
+                else if(Math.random() < 0.1) igniteNeighbor(x, y);
+            } else if (cell.type === 4 && Math.random() < 0.0005) {
+                cell.fire = 10;
+            }
+
+            // Growth
+            if(cell.type === 2) { 
+                if(hasRoad(x, y) && demand.res > 10 && cell.pop < 4 && Math.random() < 0.1) cell.pop++;
+                income += cell.pop; tPop += cell.pop;
+            } else if (cell.type === 3) {
+                if(hasRoad(x, y) && cell.pop < 1 && demand.com > 10) cell.pop = 1;
+                if(cell.pop > 0) { income += 10; tJobs += 5; }
+            } else if (cell.type === 4) {
+                if(hasRoad(x, y) && cell.pop < 1 && demand.ind > 10) cell.pop = 1;
+                if(cell.pop > 0) { income += 15; tJobs += 8; }
+            } else if (cell.type === 1 && Math.random() < 0.02) spawnCar(x, y);
+        }
+    }
+    
+    money += income;
+    population = tPop;
+    totalJobs = tJobs;
+    if(income > 0 && gameTick % 5 === 0) playSound('cash');
+    updateUI(income);
+    localStorage.setItem('metropolisSaveHighFidelity', JSON.stringify({ map: mapData, money, population }));
+}
+
+function igniteNeighbor(x, y) {
+    const dirs = [[0,1],[0,-1],[1,0],[-1,0]];
+    const d = dirs[Math.floor(Math.random()*4)];
+    const nx = x+d[0], ny = y+d[1];
+    if(nx>=0 && nx<GRID_SIZE && ny>=0 && ny<GRID_SIZE && mapData[ny][nx].type > 1) mapData[ny][nx].fire = 10;
+}
+
+function isCoveredByFireStation(tx, ty) {
+    for(let y=Math.max(0,ty-12); y<Math.min(GRID_SIZE,ty+12); y++) {
+        for(let x=Math.max(0,tx-12); x<Math.min(GRID_SIZE,tx+12); x++) {
+            if(mapData[y][x].type === 6 && Math.sqrt((tx-x)**2 + (ty-y)**2) <= 12) return true;
+        }
+    }
+    return false;
+}
+
+function hasRoad(x, y) {
+    const dirs = [[0,1], [0,-1], [1,0], [-1,0]];
+    for(let d of dirs) {
+        const nx = x+d[0], ny = y+d[1];
+        if(nx>=0 && nx<GRID_SIZE && ny>=0 && ny<GRID_SIZE && mapData[ny][nx].type === 1) return true;
+    }
+    return false;
+}
+
+function spawnCar(gx, gy) {
+    if(cars.length > 60) return;
+    cars.push({ x: gx*TILE_SIZE+TILE_SIZE/2, y: gy*TILE_SIZE+TILE_SIZE/2, gx, gy, tx: gx, ty: gy, color: Math.random()>0.5?'#e74c3c':'#f1c40f' });
+}
+
+function updateCars() {
+    for(let i=cars.length-1; i>=0; i--) {
+        let c = cars[i];
+        const tx = c.tx * TILE_SIZE + TILE_SIZE/2, ty = c.ty * TILE_SIZE + TILE_SIZE/2;
+        const dx = tx - c.x, dy = ty - c.y;
+        const dist = Math.sqrt(dx*dx + dy*dy);
+        
+        if(dist < 3) {
+            c.x = tx; c.y = ty; c.gx = c.tx; c.gy = c.ty;
+            const valid = [[0,1],[0,-1],[1,0],[-1,0]].map(d=>({x:c.gx+d[0], y:c.gy+d[1]}))
+                .filter(p=>p.x>=0&&p.x<GRID_SIZE&&p.y>=0&&p.y<GRID_SIZE&&mapData[p.y][p.x].type===1);
+            if(valid.length) {
+                const pick = valid[Math.floor(Math.random()*valid.length)];
+                c.tx = pick.x; c.ty = pick.y;
+            } else cars.splice(i, 1);
+        } else {
+            c.x += (dx/dist) * 3; c.y += (dy/dist) * 3;
+        }
+    }
+}
+
+// --- RENDER SYSTEM ---
+function loop() {
+    draw();
+    requestAnimationFrame(loop);
+}
+
+function draw() {
+    // Canvas Background
+    ctx.fillStyle = "#1e1e24";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    
+    ctx.save();
+    ctx.scale(camera.zoom, camera.zoom);
+    ctx.translate(-camera.x, -camera.y);
+    
+    // Draw Earth
+    const startCol = Math.floor(camera.x / TILE_SIZE);
+    const endCol = startCol + (canvas.width / camera.zoom) / TILE_SIZE + 1;
+    const startRow = Math.floor(camera.y / TILE_SIZE);
+    const endRow = startRow + (canvas.height / camera.zoom) / TILE_SIZE + 1;
+
+    // Grass Texture Base
+    ctx.fillStyle = "#2d3436"; // Dark Soil
+    ctx.fillRect(startCol*TILE_SIZE, startRow*TILE_SIZE, (endCol-startCol)*TILE_SIZE, (endRow-startRow)*TILE_SIZE);
+
+    for(let y = Math.max(0, startRow); y < Math.min(GRID_SIZE, endRow); y++) {
+        for(let x = Math.max(0, startCol); x < Math.min(GRID_SIZE, endCol); x++) {
+            const cell = mapData[y][x];
+            const px = x*TILE_SIZE, py = y*TILE_SIZE;
+            
+            // Subtle Grid
+            ctx.strokeStyle = "rgba(255,255,255,0.03)";
+            ctx.strokeRect(px, py, TILE_SIZE, TILE_SIZE);
+
+            if(cell.type === 1) drawRoad(px, py, x, y);
+            else if(cell.type > 1) drawBuilding(px, py, cell);
+            
+            // Fire Particles
+            if(cell.fire > 0) {
+                if(Math.random() < 0.2) addParticle(px + TILE_SIZE/2, py + 10, 'smoke');
+                ctx.fillStyle = `rgba(231, 76, 60, ${0.4 + Math.random()*0.4})`;
+                ctx.beginPath();
+                ctx.arc(px+TILE_SIZE/2, py+TILE_SIZE/2, (cell.fire/100)*(TILE_SIZE/2), 0, Math.PI*2);
+                ctx.fill();
+            }
+        }
+    }
+
+    // Cars
+    updateCars();
+    cars.forEach(c => {
+        // Car shadow
+        ctx.fillStyle = "rgba(0,0,0,0.5)";
+        ctx.fillRect(c.x-4, c.y-2, 10, 6);
+        // Car Body
+        ctx.fillStyle = c.color;
+        ctx.fillRect(c.x-5, c.y-4, 10, 6);
+        // Headlights
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(c.x+3, c.y-3, 2, 4);
+    });
+
+    updateParticles();
+    ctx.restore();
+
+    // Weather
+    if(weather === 'rain') {
+        ctx.strokeStyle = "rgba(120, 160, 255, 0.2)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for(let i=0; i<80; i++) {
+            const rx = Math.random() * canvas.width;
+            const ry = Math.random() * canvas.height;
+            ctx.moveTo(rx, ry);
+            ctx.lineTo(rx - 5, ry + 20);
+        }
+        ctx.stroke();
+    }
+}
+
+// --- COMPLEX DRAWING FUNCTIONS ---
+
+function drawRoad(px, py, x, y) {
+    // Asphalt
+    ctx.fillStyle = "#34495e"; 
+    ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+    
+    // Sidewalks
+    ctx.fillStyle = "#95a5a6";
+    ctx.fillRect(px, py, TILE_SIZE, 4); // Top
+    ctx.fillRect(px, py+TILE_SIZE-4, TILE_SIZE, 4); // Bottom
+    ctx.fillRect(px, py, 4, TILE_SIZE); // Left
+    ctx.fillRect(px+TILE_SIZE-4, py, 4, TILE_SIZE); // Right
+
+    // Connectivity
+    const n = (y>0 && mapData[y-1][x].type===1);
+    const s = (y<GRID_SIZE-1 && mapData[y+1][x].type===1);
+    const e = (x<GRID_SIZE-1 && mapData[y][x+1].type===1);
+    const w = (x>0 && mapData[y][x-1].type===1);
+
+    // Fill intersections to hide inner sidewalks
+    ctx.fillStyle = "#34495e";
+    if(n) ctx.fillRect(px+4, py, TILE_SIZE-8, 4);
+    if(s) ctx.fillRect(px+4, py+TILE_SIZE-4, TILE_SIZE-8, 4);
+    if(w) ctx.fillRect(px, py+4, 4, TILE_SIZE-8);
+    if(e) ctx.fillRect(px+TILE_SIZE-4, py+4, 4, TILE_SIZE-8);
+
+    // Lane Markings
+    ctx.fillStyle = "#f1c40f";
+    const mid = TILE_SIZE/2;
+    if(n || s) ctx.fillRect(mid-1, py+4, 2, TILE_SIZE-8);
+    if(e || w) ctx.fillRect(px+4, mid-1, TILE_SIZE-8, 2);
+    if(!n && !s && !e && !w) ctx.fillRect(mid-1, mid-1, 2, 2); // Dot for lone road
+}
+
+function drawBuilding(px, py, cell) {
+    const shadowCol = "rgba(0,0,0,0.3)";
+    const type = cell.type;
+    const pop = cell.pop;
+    const pad = 6;
+    const w = TILE_SIZE - (pad*2);
+    
+    // Shadow
+    ctx.fillStyle = shadowCol;
+    ctx.fillRect(px+pad+4, py+pad+4, w, w);
+
+    if (type === 2) { // RESIDENTIAL
+        if (pop <= 1) { // Small House
+            ctx.fillStyle = "#bdc3c7"; // Walls
+            ctx.fillRect(px+pad, py+pad+5, w, w-5);
+            // Roof
+            ctx.fillStyle = cell.variant > 0.5 ? "#d35400" : "#8e44ad"; 
+            ctx.beginPath();
+            ctx.moveTo(px+pad-2, py+pad+5);
+            ctx.lineTo(px+pad+w/2, py+pad-5);
+            ctx.lineTo(px+pad+w+2, py+pad+5);
+            ctx.fill();
+        } else if (pop <= 3) { // 2 Story
+            ctx.fillStyle = "#ecf0f1";
+            ctx.fillRect(px+pad, py+pad, w, w);
+            ctx.fillStyle = "#2980b9"; // Blue Roof
+            ctx.fillRect(px+pad, py+pad, w, 5);
+            // Windows
+            ctx.fillStyle = (dayTime > 0.6) ? "#2c3e50" : "#f1c40f";
+            ctx.fillRect(px+pad+4, py+pad+10, 6, 6);
+            ctx.fillRect(px+pad+16, py+pad+10, 6, 6);
+            ctx.fillRect(px+pad+4, py+pad+22, 6, 6);
+            ctx.fillRect(px+pad+16, py+pad+22, 6, 6);
+        } else { // Apartment Block
+            ctx.fillStyle = "#95a5a6";
+            ctx.fillRect(px+pad, py+pad-10, w, w+10);
+            // Lots of windows
+            ctx.fillStyle = (dayTime > 0.6) ? "#34495e" : "#f1c40f";
+            for(let r=0; r<4; r++) {
+                for(let c=0; c<3; c++) {
+                   if(Math.random()>0.3) ctx.fillRect(px+pad+3+(c*8), py+pad-6+(r*10), 4, 6);
+                }
+            }
+        }
+    } 
+    else if (type === 3) { // COMMERCIAL
+        // Glass Skyscraper
+        const h = 10 + (pop * 5);
+        ctx.fillStyle = "#3498db";
+        ctx.fillRect(px+pad, py+pad-h, w, w+h);
+        // Glass sheen
+        ctx.fillStyle = "rgba(255,255,255,0.2)";
+        ctx.fillRect(px+pad, py+pad-h, w/2, w+h);
+        // Grid lines
+        ctx.strokeStyle = "rgba(255,255,255,0.3)";
+        ctx.beginPath();
+        for(let i=0; i<5; i++) {
+            ctx.moveTo(px+pad, py+pad-h + (i*10));
+            ctx.lineTo(px+pad+w, py+pad-h + (i*10));
+        }
+        ctx.stroke();
+    }
+    else if (type === 4) { // INDUSTRIAL
+        // Factory
+        ctx.fillStyle = "#e67e22"; // Rust walls
+        ctx.fillRect(px+pad, py+pad, w, w);
+        // Sawtooth roof
+        ctx.fillStyle = "#d35400";
+        ctx.beginPath();
+        ctx.moveTo(px+pad, py+pad);
+        ctx.lineTo(px+pad+10, py+pad-10);
+        ctx.lineTo(px+pad+20, py+pad);
+        ctx.lineTo(px+pad+30, py+pad-10);
+        ctx.lineTo(px+pad+w, py+pad);
+        ctx.fill();
+        // Smokestack
+        ctx.fillStyle = "#555";
+        ctx.fillRect(px+pad+2, py+pad-20, 6, 20);
+        if(Math.random() < 0.1) addParticle(px+pad+5, py+pad-20, 'smoke');
+    }
+    else if (type === 5) { // PARK
+        ctx.fillStyle = "#27ae60"; // Grass
+        ctx.fillRect(px+2, py+2, TILE_SIZE-4, TILE_SIZE-4);
+        // Fountain or Pond
+        if(cell.variant > 0.5) {
+            ctx.fillStyle = "#3498db";
+            ctx.beginPath(); ctx.arc(px+TILE_SIZE/2, py+TILE_SIZE/2, 10, 0, Math.PI*2); ctx.fill();
+        } else {
+            // Trees
+            ctx.fillStyle = "#2ecc71";
+            ctx.beginPath(); ctx.arc(px+10, py+10, 6, 0, Math.PI*2); ctx.fill();
+            ctx.beginPath(); ctx.arc(px+30, py+35, 8, 0, Math.PI*2); ctx.fill();
+            ctx.beginPath(); ctx.arc(px+35, py+10, 5, 0, Math.PI*2); ctx.fill();
+        }
+    }
+    else if (type === 6) { // FIRE STATION
+        ctx.fillStyle = "#c0392b";
+        ctx.fillRect(px+pad, py+pad, w, w);
+        // Garage Door
+        ctx.fillStyle = "#7f8c8d";
+        ctx.fillRect(px+pad+5, py+pad+w-10, w-10, 10);
+        // Roof
+        ctx.fillStyle = "#e74c3c";
+        ctx.fillRect(px+pad-2, py+pad-2, w+4, 6);
+    }
+}
+
+// --- PARTICLES ---
+function addParticle(x, y, type) {
+    particles.push({ x, y, type, life: 1, dx: (Math.random()-0.5)*1.5, dy: -0.5 - Math.random() });
+}
+
+function updateParticles() {
+    for(let i=particles.length-1; i>=0; i--) {
+        let p = particles[i];
+        p.x += p.dx; p.y += p.dy; p.life -= 0.015;
+        ctx.globalAlpha = p.life;
+        
+        if(p.type === 'smoke') {
+            ctx.fillStyle = "#bdc3c7";
+            ctx.beginPath(); ctx.arc(p.x, p.y, 4 + (1-p.life)*10, 0, Math.PI*2); ctx.fill();
+        } else if (p.type === 'dust') {
+            ctx.fillStyle = "#95a5a6";
+            ctx.fillRect(p.x, p.y, 5, 5);
+        } else if (p.type === 'build') {
+            ctx.fillStyle = "#fff";
+            ctx.fillRect(p.x, p.y, 3, 3);
+        }
+        ctx.globalAlpha = 1;
+        if(p.life <= 0) particles.splice(i, 1);
+    }
+}
+
+function updateUI(inc) {
+    document.getElementById('ui-money').innerText = "$" + Math.floor(money);
+    document.getElementById('ui-pop').innerText = population;
+    document.getElementById('ui-jobs').innerText = totalJobs;
+    document.getElementById('ui-income').innerText = (inc >= 0 ? "+" : "") + "$" + inc;
+    document.getElementById('ui-income').className = inc >= 0 ? "positive" : "negative";
+}
+
+function updateTooltip(cx, cy) {
+    const pos = screenToWorld(cx, cy);
+    const gx = Math.floor(pos.x / TILE_SIZE);
+    const gy = Math.floor(pos.y / TILE_SIZE);
+    const el = document.getElementById('tooltip');
+    if(gx>=0 && gx<GRID_SIZE && gy>=0 && gy<GRID_SIZE) {
+        const cell = mapData[gy][gx];
+        if(cell.type !== 0) {
+            el.style.display = 'block';
+            el.style.left = (cx + 15) + 'px';
+            el.style.top = (cy + 15) + 'px';
+            const name = Object.keys(BUILDINGS).find(k => BUILDINGS[k].id === cell.type);
+            el.innerHTML = `<b>${name.toUpperCase()}</b><br>Lvl: ${cell.pop}<br>Risk: ${cell.type===4?'High':'Low'}`;
+        } else el.style.display = 'none';
+    } else el.style.display = 'none';
+}
+
+function setTool(t) {
+    currentTool = t;
+    document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+    event.currentTarget.classList.add('active');
+}
+
+init();
+
+</script>
+</body>
+</html>
